@@ -48,6 +48,19 @@ input:focus,textarea:focus{outline:none;border-color:var(--blue)}
 .done h2{margin:10px 0}
 .list a{display:block;padding:16px;margin:10px 12px;background:#fff;border:1px solid var(--line);border-radius:12px;font-size:22px;font-weight:700;color:var(--ink);text-decoration:none}
 .loading{padding:40px;text-align:center;color:var(--muted)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.stat{background:#f8f9fa;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.stat .l{font-size:13px;color:var(--muted)}
+.stat .v{font-size:22px;font-weight:800;margin-top:2px}
+.stat .v small{font-size:14px;font-weight:600;color:var(--muted);margin-left:3px}
+.navbtn{display:block;width:calc(100% - 24px);margin:12px 12px 0;padding:14px;font-size:17px;font-weight:700;border:1.5px solid var(--blue);border-radius:12px;background:#fff;color:var(--blue);font-family:inherit;cursor:pointer;text-align:center;text-decoration:none}
+.sc{display:flex;gap:12px;align-items:flex-start}
+.sc img,.sc .noimg{width:84px;height:64px;object-fit:cover;border-radius:8px;flex:none;background:#f1f3f4}
+.sc .b{flex:1;min-width:0}
+.sc .p{font-size:20px;font-weight:800}
+.sc .p span{font-size:14px;font-weight:400;color:var(--muted);margin-left:6px}
+.sc .m{display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:13px;color:var(--muted);margin-top:6px}
+.sc .m b{font-size:16px;color:var(--ink)}
 </style>
 </head>
 <body>
@@ -55,7 +68,10 @@ input:focus,textarea:focus{outline:none;border-color:var(--blue)}
 <div class="modal" id="modal"><div class="box"><div id="mtext"></div><div class="btns"><button id="mno">返回修改</button><button class="p" id="myes">確定送出</button></div></div></div>
 <script>
 var API = 'https://script.google.com/macros/s/AKfycbw1HpVsWN9H_QybWQ5zDAwLMRdzj_gZ6gxeHT2R_azGjprEdEWuTj_swbHMJuV8WZ2wLA/exec';
-var PLATE = (new URLSearchParams(location.search).get('car') || '').trim().toUpperCase();
+var QS = new URLSearchParams(location.search);
+var PLATE = (QS.get('car') || '').trim().toUpperCase();
+var VIEW = QS.get('view') || '';
+var FROM = (QS.get('from') || '').trim().toUpperCase();
 var info = null, user = '', photos = [];
 var LS_KEY = 'gwc_last_user';
 function $(id){return document.getElementById(id)}
@@ -63,9 +79,9 @@ function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&am
 function lsGet(){try{return localStorage.getItem(LS_KEY)||''}catch(e){return ''}}
 function lsSet(v){try{localStorage.setItem(LS_KEY,v)}catch(e){}}
 function fmt(n){return Number(n).toLocaleString('en-US')}
-function api(body){
+function api(body,q){
   var opt = body ? {method:'POST',body:JSON.stringify(body),credentials:'omit',redirect:'follow'} : {credentials:'omit',redirect:'follow'};
-  var url = body ? API : API + '?api=info&car=' + encodeURIComponent(PLATE);
+  var url = body ? API : API + '?' + (q || ('api=info&car=' + encodeURIComponent(PLATE)));
   return fetch(url, opt).then(function(r){return r.json()}).then(function(j){ if(!j || j.ok===false) throw new Error((j&&j.error)||'伺服器沒有回應'); return j; });
 }
 
@@ -78,7 +94,25 @@ function maintText(m){
 
 function renderList(cars){
   $('app').innerHTML='<div class="card"><div class="q">請選擇車輛</div><div class="hint">建議直接掃描車上的 QR Code</div></div><div class="list">'+
-    cars.map(function(c){return '<a href="?car='+encodeURIComponent(c)+'">'+esc(c)+'</a>'}).join('')+'</div>';
+    cars.map(function(c){return '<a href="?car='+encodeURIComponent(c)+'">'+esc(c)+'</a>'}).join('')+'</div>'+
+    '<a class="navbtn" href="?view=status">📋 查詢各車輛目前狀態・何時保養</a>';
+}
+
+function statusLink(){return '?view=status'+(PLATE?'&from='+encodeURIComponent(PLATE):'')}
+
+function renderStatus(){
+  $('app').innerHTML='<div class="loading">讀取各車輛狀態中…</div>';
+  var back=FROM?'?car='+encodeURIComponent(FROM):'./';
+  api(null,'api=status').then(function(r){
+    $('app').innerHTML='<div class="card"><div class="q">📋 各車輛目前狀態</div><div class="hint">依保養急迫程度排序｜更新時間 '+esc(r.now)+'</div></div>'+
+      r.cars.map(function(c){var t=maintText(c.maint);return '<div class="card sc">'+(c.photo?'<img src="'+esc(c.photo)+'" alt="">':'<div class="noimg"></div>')+
+        '<div class="b"><div class="p">'+esc(c.plate)+'<span>'+esc(c.desc)+'</span></div>'+
+        '<div class="m"><div>目前里程<br><b>'+(c.lastMileage!=null?fmt(c.lastMileage)+' km':'—')+'</b></div><div>下次保養<br><b>'+(c.maint&&c.maint.next!=null?fmt(c.maint.next)+' km':'—')+'</b></div></div>'+
+        '<div class="badge '+t[0]+'">'+esc(t[1])+'</div>'+
+        (c.lastUser?'<div class="hint">最後使用：'+esc(c.lastUser)+'｜'+esc(c.lastDate)+'</div>':'<div class="hint">尚無登記紀錄</div>')+
+        '</div></div>'}).join('')+
+      '<a class="navbtn" href="'+back+'">'+(FROM?'← 回到 '+esc(FROM)+' 登記':'← 回到車輛列表')+'</a>';
+  }).catch(function(e){ $('app').innerHTML='<div class="loading">載入失敗：'+esc(e.message)+'<br><br><a href="">重新整理</a></div>'; });
 }
 
 function renderForm(r){
@@ -87,7 +121,10 @@ function renderForm(r){
   $('app').innerHTML=
    '<div class="hero">'+(r.photo?'<img src="'+esc(r.photo)+'" alt="">':'')+
    '<div class="t"><span class="plate">'+esc(r.plate)+'</span><span class="desc">'+esc(r.desc)+'</span>'+
+   '<div class="stats"><div class="stat"><div class="l">目前里程</div><div class="v">'+(r.lastMileage!=null?fmt(r.lastMileage)+'<small>km</small>':'—')+'</div></div>'+
+   '<div class="stat"><div class="l">下次保養里程</div><div class="v">'+(r.maint&&r.maint.next!=null?fmt(r.maint.next)+'<small>km</small>':'—')+'</div></div></div>'+
    '<div class="badge '+t[0]+'" id="maint">'+esc(t[1])+'</div></div></div>'+
+   '<a class="navbtn" href="'+statusLink()+'">📋 查詢各車輛目前狀態・何時保養</a>'+
    '<div class="card"><div class="q">① 你是誰？</div><button class="lastme" id="lastme" style="display:none"></button><div class="grid" id="staff"></div></div>'+
    '<div class="card"><div class="q">② 目前里程 <small>看儀表板</small></div><div class="row"><input type="number" id="mileage" inputmode="numeric" placeholder="例如 48230"><span>km</span></div><div class="hint" id="lastkm"></div><div class="badge b-ok" id="trip" style="display:none"></div></div>'+
    '<div class="card"><div class="q">③ 一般備註 <small>選填</small></div><textarea id="note" placeholder="例如：加油、去哪個工地"></textarea></div>'+
@@ -156,12 +193,13 @@ function go(){
       (r.didMaint?'<div class="badge b-ok" style="margin-top:16px">已記錄本次保養</div>':'')+
       '<div class="badge '+t[0]+'" style="margin-top:16px">'+esc(t[1])+'</div>'+
       ((data.abnormal||data.photos.length)?'<div class="hint" style="margin-top:14px">異常回報已通知侯婉萱</div>':'')+
-      '<div class="hint" style="margin-top:24px">可以關閉此頁面</div></div>';
+      '<a class="navbtn" style="width:100%;margin:24px 0 0" href="'+statusLink()+'">📋 查詢各車輛目前狀態</a>'+
+      '<div class="hint" style="margin-top:16px">可以關閉此頁面</div></div>';
     window.scrollTo(0,0);
   }).catch(function(e){b.disabled=false;b.textContent='送出登記';$('err').textContent='送出失敗：'+e.message+'，請再試一次'});
 }
 
-api(null).then(function(r){ if(r.cars) renderList(r.cars); else renderForm(r); })
+if (VIEW === 'status') renderStatus(); else api(null).then(function(r){ if(r.cars) renderList(r.cars); else renderForm(r); })
   .catch(function(e){ $('app').innerHTML='<div class="loading">載入失敗：'+esc(e.message)+'<br><br><a href="">重新整理</a></div>'; });
 </script>
 </body>
