@@ -54,6 +54,11 @@ input:focus,textarea:focus{outline:none;border-color:var(--blue)}
 .stat .v{font-size:22px;font-weight:800;margin-top:2px}
 .stat .v small{font-size:14px;font-weight:600;color:var(--muted);margin-left:3px}
 .navbtn{display:block;width:calc(100% - 24px);margin:12px 12px 0;padding:14px;font-size:17px;font-weight:700;border:1.5px solid var(--blue);border-radius:12px;background:#fff;color:var(--blue);font-family:inherit;cursor:pointer;text-align:center;text-decoration:none}
+.mini{display:inline-block;width:25%;min-width:92px;margin:12px 0 0 12px;padding:8px 4px;font-size:13px;font-weight:600;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--muted);text-align:center;text-decoration:none}
+.endbtns{display:flex;gap:10px;margin-top:28px}
+.endbtns a,.endbtns button{flex:1;padding:14px;font-size:17px;font-weight:700;border-radius:12px;font-family:inherit;text-align:center;text-decoration:none;cursor:pointer}
+.endbtns a{border:1.5px solid var(--blue);background:#fff;color:var(--blue)}
+.endbtns button{border:0;background:var(--blue);color:#fff}
 .sc{display:flex;gap:12px;align-items:flex-start}
 .sc img,.sc .noimg{width:84px;height:64px;object-fit:cover;border-radius:8px;flex:none;background:#f1f3f4}
 .sc .b{flex:1;min-width:0}
@@ -95,7 +100,7 @@ function maintText(m){
 function renderList(cars){
   $('app').innerHTML='<div class="card"><div class="q">請選擇車輛</div><div class="hint">建議直接掃描車上的 QR Code</div></div><div class="list">'+
     cars.map(function(c){return '<a href="?car='+encodeURIComponent(c)+'">'+esc(c)+'</a>'}).join('')+'</div>'+
-    '<a class="navbtn" href="?view=status">📋 查詢各車輛目前狀態・何時保養</a>';
+    '<a class="mini" href="?view=status">📋 各車狀態</a>';
 }
 
 function statusLink(){return '?view=status'+(PLATE?'&from='+encodeURIComponent(PLATE):'')}
@@ -124,7 +129,7 @@ function renderForm(r){
    '<div class="stats"><div class="stat"><div class="l">目前里程</div><div class="v">'+(r.lastMileage!=null?fmt(r.lastMileage)+'<small>km</small>':'—')+'</div></div>'+
    '<div class="stat"><div class="l">下次保養里程</div><div class="v">'+(r.maint&&r.maint.next!=null?fmt(r.maint.next)+'<small>km</small>':'—')+'</div></div></div>'+
    '<div class="badge '+t[0]+'" id="maint">'+esc(t[1])+'</div></div></div>'+
-   '<a class="navbtn" href="'+statusLink()+'">📋 查詢各車輛目前狀態・何時保養</a>'+
+   '<a class="mini" href="'+statusLink()+'">📋 各車狀態</a>'+
    '<div class="card"><div class="q">① 你是誰？</div><button class="lastme" id="lastme" style="display:none"></button><div class="grid" id="staff"></div></div>'+
    '<div class="card"><div class="q">② 目前里程 <small>看儀表板</small></div><div class="row"><input type="number" id="mileage" inputmode="numeric" placeholder="例如 48230"><span>km</span></div><div class="hint" id="lastkm"></div><div class="badge b-ok" id="trip" style="display:none"></div></div>'+
    '<div class="card"><div class="q">③ 一般備註 <small>選填</small></div><textarea id="note" placeholder="例如：加油、去哪個工地"></textarea></div>'+
@@ -193,8 +198,9 @@ function go(){
       (r.didMaint?'<div class="badge b-ok" style="margin-top:16px">已記錄本次保養</div>':'')+
       '<div class="badge '+t[0]+'" style="margin-top:16px">'+esc(t[1])+'</div>'+
       ((data.abnormal||data.photos.length)?'<div class="hint" style="margin-top:14px">異常回報已通知侯婉萱</div>':'')+
-      '<a class="navbtn" style="width:100%;margin:24px 0 0" href="'+statusLink()+'">📋 查詢各車輛目前狀態</a>'+
-      '<div class="hint" style="margin-top:16px">可以關閉此頁面</div></div>';
+      '<div class="endbtns"><a href="?car='+encodeURIComponent(PLATE)+'">↩ 回到登記頁</a><button id="closeBtn">✕ 關閉頁面</button></div>'+
+      '<div class="hint" id="closeHint" style="margin-top:14px;display:none">這個瀏覽器不允許網頁自己關閉，請直接按手機的返回鍵或關閉分頁</div></div>';
+    $('closeBtn').onclick=function(){window.close();setTimeout(function(){$('closeHint').style.display='block'},300)};
     window.scrollTo(0,0);
   }).catch(function(e){b.disabled=false;b.textContent='送出登記';$('err').textContent='送出失敗：'+e.message+'，請再試一次'});
 }
