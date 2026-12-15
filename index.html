@@ -89,7 +89,7 @@ function renderForm(r){
    '<div class="t"><span class="plate">'+esc(r.plate)+'</span><span class="desc">'+esc(r.desc)+'</span>'+
    '<div class="badge '+t[0]+'" id="maint">'+esc(t[1])+'</div></div></div>'+
    '<div class="card"><div class="q">① 你是誰？</div><button class="lastme" id="lastme" style="display:none"></button><div class="grid" id="staff"></div></div>'+
-   '<div class="card"><div class="q">② 目前里程 <small>看儀表板</small></div><div class="row"><input type="number" id="mileage" inputmode="numeric" placeholder="例如 48230"><span>km</span></div><div class="hint" id="lastkm"></div></div>'+
+   '<div class="card"><div class="q">② 目前里程 <small>看儀表板</small></div><div class="row"><input type="number" id="mileage" inputmode="numeric" placeholder="例如 48230"><span>km</span></div><div class="hint" id="lastkm"></div><div class="badge b-ok" id="trip" style="display:none"></div></div>'+
    '<div class="card"><div class="q">③ 一般備註 <small>選填</small></div><textarea id="note" placeholder="例如：加油、去哪個工地"></textarea></div>'+
    '<div class="card"><div class="q">④ 異常備註 <small>有異常才填</small></div><textarea id="abnormal" placeholder="例如：右前輪沒氣、儀表警示燈亮、車身刮傷"></textarea>'+
    '<label class="photo-btn">📷 拍照／選照片<input type="file" id="file" accept="image/*" multiple hidden></label><div class="thumbs" id="thumbs"></div>'+
@@ -97,6 +97,7 @@ function renderForm(r){
    '<div class="card"><label class="check"><input type="checkbox" id="maintDone"> 本次已完成保養</label><div class="hint">剛保養完才勾選，系統會從這次里程重新計算下次保養</div></div>'+
    '<div class="err" id="err"></div><button class="submit" id="send">送出登記</button>';
   $('lastkm').textContent=r.lastMileage!=null?('上次登記：'+fmt(r.lastMileage)+' km'):'這台車還沒有登記紀錄';
+  $('mileage').oninput=function(){var km=Number(this.value),tp=$('trip');if(r.lastMileage!=null&&km>0){var d=km-r.lastMileage;tp.style.display='block';tp.className='badge '+(d<0?'b-over':'b-ok');tp.textContent=d<0?('⚠️ 比上次少 '+fmt(-d)+' km，請確認'):('🚗 本次行駛 '+fmt(d)+' km');}else{tp.style.display='none';}};
   var g=$('staff');
   r.staff.forEach(function(n){var b=document.createElement('button');b.className='who';b.textContent=n;b.dataset.n=n;b.onclick=function(){pick(n)};g.appendChild(b)});
   var last=lsGet();
@@ -151,6 +152,7 @@ function go(){
     lsSet(user);
     var t=maintText(r.maint);
     $('app').innerHTML='<div class="done"><div class="ic">✅</div><h2>登記完成</h2><div>'+esc(PLATE)+'｜'+esc(user)+'｜'+fmt(data.mileage)+' km</div><div class="hint">'+esc(r.when)+'</div>'+
+      ((r.trip!==''&&r.trip!=null)?'<div class="badge b-ok" style="margin-top:16px;font-size:18px">🚗 本次行駛 '+fmt(r.trip)+' km</div>':'')+
       (r.didMaint?'<div class="badge b-ok" style="margin-top:16px">已記錄本次保養</div>':'')+
       '<div class="badge '+t[0]+'" style="margin-top:16px">'+esc(t[1])+'</div>'+
       ((data.abnormal||data.photos.length)?'<div class="hint" style="margin-top:14px">異常回報已通知侯婉萱</div>':'')+
