@@ -79,6 +79,10 @@ var VIEW = QS.get('view') || '';
 var FROM = (QS.get('from') || '').trim().toUpperCase();
 var info = null, user = '', photos = [];
 var LS_KEY = 'gwc_last_user';
+var STAFF0 = ['林丈堯','林冠宇','邱家慧','侯婉萱','侯增郡','張耘誌','陳仕彬','彭宣瑞','彭智宏','黃文良','黃庭寬','鄭翔宇','薛旭森','簡志廷','羅茂銓'];
+var DESC0 = {'AXT-8933':'灰／中華','ANY-5717':'銀／中華','AYB-6518':'銀／中華','BLS-2767':'灰／中華','ANA-9728':'白／豐田'};
+function cGet(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}}
+function cSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function lsGet(){try{return localStorage.getItem(LS_KEY)||''}catch(e){return ''}}
@@ -106,10 +110,15 @@ function renderList(cars){
 function statusLink(){return '?view=status'+(PLATE?'&from='+encodeURIComponent(PLATE):'')}
 
 function renderStatus(){
-  $('app').innerHTML='<div class="loading">讀取各車輛狀態中…</div>';
+  var cached=cGet('gwc_status');
+  if(cached) drawStatus(cached,true); else $('app').innerHTML='<div class="loading">讀取各車輛狀態中…</div>';
+  api(null,'api=status').then(function(r){ cSet('gwc_status',r); drawStatus(r,false); })
+  .catch(function(e){ if(!cached) $('app').innerHTML='<div class="loading">載入失敗：'+esc(e.message)+'<br><br><a href="">重新整理</a></div>'; });
+}
+function drawStatus(r,stale){
   var back=FROM?'?car='+encodeURIComponent(FROM):'./';
-  api(null,'api=status').then(function(r){
-    $('app').innerHTML='<div class="card"><div class="q">📋 各車輛目前狀態</div><div class="hint">依保養急迫程度排序｜更新時間 '+esc(r.now)+'</div></div>'+
+  (function(){
+    $('app').innerHTML='<div class="card"><div class="q">📋 各車輛目前狀態</div><div class="hint">依保養急迫程度排序｜'+(stale?'更新中…':'更新時間 '+esc(r.now))+'</div></div>'+
       r.cars.map(function(c){var t=maintText(c.maint);return '<div class="card sc">'+(c.photo?'<img src="'+esc(c.photo)+'" alt="">':'<div class="noimg"></div>')+
         '<div class="b"><div class="p">'+esc(c.plate)+'<span>'+esc(c.desc)+'</span></div>'+
         '<div class="m"><div>目前里程<br><b>'+(c.lastMileage!=null?fmt(c.lastMileage)+' km':'—')+'</b></div><div>下次保養<br><b>'+(c.maint&&c.maint.next!=null?fmt(c.maint.next)+' km':'—')+'</b></div></div>'+
@@ -117,18 +126,18 @@ function renderStatus(){
         (c.lastUser?'<div class="hint">最後使用：'+esc(c.lastUser)+'｜'+esc(c.lastDate)+'</div>':'<div class="hint">尚無登記紀錄</div>')+
         '</div></div>'}).join('')+
       '<a class="navbtn" href="'+back+'">'+(FROM?'← 回到 '+esc(FROM)+' 登記':'← 回到車輛列表')+'</a>';
-  }).catch(function(e){ $('app').innerHTML='<div class="loading">載入失敗：'+esc(e.message)+'<br><br><a href="">重新整理</a></div>'; });
+  })();
 }
 
 function renderForm(r){
   info=r;
   var t=maintText(r.maint);
   $('app').innerHTML=
-   '<div class="hero">'+(r.photo?'<img src="'+esc(r.photo)+'" alt="">':'')+
-   '<div class="t"><span class="plate">'+esc(r.plate)+'</span><span class="desc">'+esc(r.desc)+'</span>'+
-   '<div class="stats"><div class="stat"><div class="l">目前里程</div><div class="v">'+(r.lastMileage!=null?fmt(r.lastMileage)+'<small>km</small>':'—')+'</div></div>'+
-   '<div class="stat"><div class="l">下次保養里程</div><div class="v">'+(r.maint&&r.maint.next!=null?fmt(r.maint.next)+'<small>km</small>':'—')+'</div></div></div>'+
-   '<div class="badge '+t[0]+'" id="maint">'+esc(t[1])+'</div></div></div>'+
+   '<div class="hero"><div id="heroimg"></div>'+
+   '<div class="t"><span class="plate">'+esc(r.plate)+'</span><span class="desc" id="desc"></span>'+
+   '<div class="stats"><div class="stat"><div class="l">目前里程</div><div class="v" id="statKm"></div></div>'+
+   '<div class="stat"><div class="l">下次保養里程</div><div class="v" id="statNext"></div></div></div>'+
+   '<div class="badge" id="maint"></div></div></div>'+
    '<a class="mini" href="'+statusLink()+'">📋 各車狀態</a>'+
    '<div class="card"><div class="q">① 你是誰？</div><button class="lastme" id="lastme" style="display:none"></button><div class="grid" id="staff"></div></div>'+
    '<div class="card"><div class="q">② 目前里程 <small>看儀表板</small></div><div class="row"><input type="number" id="mileage" inputmode="numeric" placeholder="例如 48230"><span>km</span></div><div class="hint" id="lastkm"></div><div class="badge b-ok" id="trip" style="display:none"></div></div>'+
@@ -138,14 +147,27 @@ function renderForm(r){
    '<div class="hint">填了異常備註或附照片，會自動通知侯婉萱</div></div>'+
    '<div class="card"><label class="check"><input type="checkbox" id="maintDone"> 本次已完成保養</label><div class="hint">剛保養完才勾選，系統會從這次里程重新計算下次保養</div></div>'+
    '<div class="err" id="err"></div><button class="submit" id="send">送出登記</button>';
-  $('lastkm').textContent=r.lastMileage!=null?('上次登記：'+fmt(r.lastMileage)+' km'):'這台車還沒有登記紀錄';
-  $('mileage').oninput=function(){var km=Number(this.value),tp=$('trip');if(r.lastMileage!=null&&km>0){var d=km-r.lastMileage;tp.style.display='block';tp.className='badge '+(d<0?'b-over':'b-ok');tp.textContent=d<0?('⚠️ 比上次少 '+fmt(-d)+' km，請確認'):('🚗 本次行駛 '+fmt(d)+' km');}else{tp.style.display='none';}};
-  var g=$('staff');
-  r.staff.forEach(function(n){var b=document.createElement('button');b.className='who';b.textContent=n;b.dataset.n=n;b.onclick=function(){pick(n)};g.appendChild(b)});
-  var last=lsGet();
-  if(last && r.staff.indexOf(last)>=0){var lb=$('lastme');lb.style.display='block';lb.dataset.n=last;lb.textContent='⭐ 上次是你：'+last+'（點這裡）';lb.onclick=function(){pick(last)}}
+  $('mileage').oninput=function(){var km=Number(this.value),tp=$('trip'),lm=info.lastMileage;if(lm!=null&&km>0){var d=km-lm;tp.style.display='block';tp.className='badge '+(d<0?'b-over':'b-ok');tp.textContent=d<0?('⚠️ 比上次少 '+fmt(-d)+' km，請確認'):('🚗 本次行駛 '+fmt(d)+' km');}else{tp.style.display='none';}};
   $('file').onchange=onFiles;
   $('send').onclick=onSend;
+  applyInfo(r);
+}
+
+function applyInfo(r){
+  info=r;
+  var t=r.pending?['b-unknown','讀取最新里程中…']:maintText(r.maint);
+  $('heroimg').innerHTML=r.photo?'<img src="'+esc(r.photo)+'" alt="">':'';
+  $('desc').textContent=r.desc||'';
+  $('statKm').innerHTML=r.lastMileage!=null?fmt(r.lastMileage)+'<small>km</small>':(r.pending?'…':'—');
+  $('statNext').innerHTML=r.maint&&r.maint.next!=null?fmt(r.maint.next)+'<small>km</small>':(r.pending?'…':'—');
+  $('maint').className='badge '+t[0];$('maint').textContent=t[1];
+  $('lastkm').textContent=r.lastMileage!=null?('上次登記：'+fmt(r.lastMileage)+' km'):(r.pending?'':'這台車還沒有登記紀錄');
+  var g=$('staff'),cur=[].map.call(g.children,function(b){return b.dataset.n}).join(',');
+  if(cur!==r.staff.join(',')){g.innerHTML='';r.staff.forEach(function(n){var b=document.createElement('button');b.className='who';b.textContent=n;b.dataset.n=n;b.onclick=function(){pick(n)};g.appendChild(b)});}
+  var last=lsGet(),lb=$('lastme');
+  if(last && r.staff.indexOf(last)>=0){lb.style.display='block';lb.dataset.n=last;lb.textContent='⭐ 上次是你：'+last+'（點這裡）';lb.onclick=function(){pick(last)}}
+  if(user) pick(user);
+  $('mileage').oninput();
 }
 
 function pick(name){
@@ -188,25 +210,65 @@ function onSend(){
 }
 
 function go(){
-  var b=$('send');b.disabled=true;b.textContent=photos.length?'上傳照片中…':'送出中…';
   var data={plate:PLATE,user:user,mileage:Number($('mileage').value),note:$('note').value,abnormal:$('abnormal').value,maintenance:$('maintDone').checked,photos:photos};
-  api(data).then(function(r){
-    lsSet(user);
-    var t=maintText(r.maint);
-    $('app').innerHTML='<div class="done"><div class="ic">✅</div><h2>登記完成</h2><div>'+esc(PLATE)+'｜'+esc(user)+'｜'+fmt(data.mileage)+' km</div><div class="hint">'+esc(r.when)+'</div>'+
-      ((r.trip!==''&&r.trip!=null)?'<div class="badge b-ok" style="margin-top:16px;font-size:18px">🚗 本次行駛 '+fmt(r.trip)+' km</div>':'')+
-      (r.didMaint?'<div class="badge b-ok" style="margin-top:16px">已記錄本次保養</div>':'')+
-      '<div class="badge '+t[0]+'" style="margin-top:16px">'+esc(t[1])+'</div>'+
-      ((data.abnormal||data.photos.length)?'<div class="hint" style="margin-top:14px">異常回報已通知侯婉萱</div>':'')+
-      '<div class="endbtns"><a href="?car='+encodeURIComponent(PLATE)+'">↩ 回到登記頁</a><button id="closeBtn">✕ 關閉頁面</button></div>'+
-      '<div class="hint" id="closeHint" style="margin-top:14px;display:none">這個瀏覽器不允許網頁自己關閉，請直接按手機的返回鍵或關閉分頁</div></div>';
-    $('closeBtn').onclick=function(){window.close();setTimeout(function(){$('closeHint').style.display='block'},300)};
-    window.scrollTo(0,0);
-  }).catch(function(e){b.disabled=false;b.textContent='送出登記';$('err').textContent='送出失敗：'+e.message+'，請再試一次'});
+  lsSet(user);
+  if(photos.length){
+    var b=$('send');b.disabled=true;b.textContent='上傳照片中…';
+    api(data).then(function(r){ showDone(data,r); })
+      .catch(function(e){b.disabled=false;b.textContent='送出登記';$('err').textContent='送出失敗：'+e.message+'，請再試一次'});
+    return;
+  }
+  var lm=info.lastMileage, trip=(lm!=null)?data.mileage-lm:'';
+  showDone(data,{trip:trip,when:'',pending:true});
+  send(data);
 }
 
-if (VIEW === 'status') renderStatus(); else api(null).then(function(r){ if(r.cars) renderList(r.cars); else renderForm(r); })
-  .catch(function(e){ $('app').innerHTML='<div class="loading">載入失敗：'+esc(e.message)+'<br><br><a href="">重新整理</a></div>'; });
+function send(data){
+  $('saveSt').className='badge b-unknown';$('saveSt').textContent='⏳ 儲存中…';
+  fetch(API,{method:'POST',body:JSON.stringify(data),credentials:'omit',redirect:'follow',keepalive:true})
+    .then(function(r){return r.json()})
+    .then(function(r){ if(!r||r.ok===false) throw new Error((r&&r.error)||'伺服器沒有回應'); showDone(data,r); })
+    .catch(function(e){
+      $('saveSt').className='badge b-over';
+      $('saveSt').innerHTML='✗ 儲存失敗：'+esc(e.message)+'<br><button class="submit" style="width:100%;margin:10px 0 0" id="retry">重新送出</button>';
+      $('retry').onclick=function(){send(data)};
+    });
+}
+
+function showDone(data,r){
+  if(!r.pending){
+    var c=cGet('gwc_info_'+PLATE); if(c){c.lastMileage=data.mileage;c.maint=r.maint;cSet('gwc_info_'+PLATE,c);}
+    try{localStorage.removeItem('gwc_status')}catch(e){}
+  }
+  var t=r.maint?maintText(r.maint):null;
+  $('app').innerHTML='<div class="done"><div class="ic">✅</div><h2>登記完成</h2><div>'+esc(PLATE)+'｜'+esc(data.user)+'｜'+fmt(data.mileage)+' km</div>'+(r.when?'<div class="hint">'+esc(r.when)+'</div>':'')+
+    ((r.trip!==''&&r.trip!=null)?'<div class="badge b-ok" style="margin-top:16px;font-size:18px">🚗 本次行駛 '+fmt(r.trip)+' km</div>':'')+
+    (r.didMaint?'<div class="badge b-ok" style="margin-top:16px">已記錄本次保養</div>':'')+
+    (t?'<div class="badge '+t[0]+'" style="margin-top:16px">'+esc(t[1])+'</div>':'')+
+    ((data.abnormal||data.photos.length)?'<div class="hint" style="margin-top:14px">異常回報'+(r.pending?'將':'已')+'通知侯婉萱</div>':'')+
+    '<div class="badge '+(r.pending?'b-unknown':'b-ok')+'" id="saveSt" style="margin-top:16px">'+(r.pending?'⏳ 儲存中…':'✓ 已儲存到系統')+'</div>'+
+    '<div class="endbtns"><a href="?car='+encodeURIComponent(PLATE)+'">↩ 回到登記頁</a><button id="closeBtn">✕ 關閉頁面</button></div>'+
+    '<div class="hint" id="closeHint" style="margin-top:14px;display:none">這個瀏覽器不允許網頁自己關閉，請直接按手機的返回鍵或關閉分頁</div></div>';
+  $('closeBtn').onclick=function(){window.close();setTimeout(function(){$('closeHint').style.display='block'},300)};
+  window.scrollTo(0,0);
+}
+
+function start(){
+  if (VIEW === 'status') return renderStatus();
+  if (!PLATE) return api(null).then(function(r){ renderList(r.cars); })
+    .catch(function(e){ $('app').innerHTML='<div class="loading">載入失敗：'+esc(e.message)+'<br><br><a href="">重新整理</a></div>'; });
+  var key='gwc_info_'+PLATE, c=cGet(key);
+  var r0=c||{plate:PLATE,desc:DESC0[PLATE]||'',lastMileage:null,staff:STAFF0,maint:null,photo:'',pending:true};
+  if(c) r0.pending=true;
+  renderForm(r0);
+  if(c){ var t=maintText(c.maint); $('maint').className='badge '+t[0]; $('maint').textContent=t[1]+'（更新中…）'; }
+  api(null).then(function(r){ cSet(key,r); applyInfo(r); })
+    .catch(function(e){
+      if(c){ info.pending=false; $('maint').className='badge b-over'; $('maint').textContent='無法取得最新資料（'+e.message+'），顯示上次資料'; return; }
+      $('app').innerHTML='<div class="loading">載入失敗：'+esc(e.message)+'<br><br><a href="">重新整理</a></div>';
+    });
+}
+start();
 </script>
 </body>
 </html>
