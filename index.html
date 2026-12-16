@@ -22,8 +22,9 @@ body{margin:0;font-family:-apple-system,"PingFang TC","Microsoft JhengHei","Noto
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .who{border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:14px 4px;font-size:18px;font-family:inherit;color:var(--ink);cursor:pointer}
 .who.sel{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
-.lastme{width:100%;margin-bottom:10px;border:1.5px dashed var(--blue);background:#e8f0fe;color:var(--blue);border-radius:10px;padding:12px;font-size:17px;font-family:inherit;font-weight:600;cursor:pointer}
-.lastme.sel{background:var(--blue);color:#fff;border-style:solid}
+.whobar{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:18px;font-weight:700}
+.whobar b{font-size:21px;color:var(--blue)}
+.whobar button{flex:none;padding:8px 18px;border:1.5px solid var(--blue);border-radius:8px;background:#fff;color:var(--blue);font-size:15px;font-weight:600;font-family:inherit;cursor:pointer}
 input[type=number],textarea{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:12px;font-size:20px;font-family:inherit}
 textarea{font-size:17px;min-height:70px;resize:vertical}
 input:focus,textarea:focus{outline:none;border-color:var(--blue)}
@@ -77,7 +78,7 @@ var QS = new URLSearchParams(location.search);
 var PLATE = (QS.get('car') || '').trim().toUpperCase();
 var VIEW = QS.get('view') || '';
 var FROM = (QS.get('from') || '').trim().toUpperCase();
-var info = null, user = '', photos = [];
+var info = null, user = '', photos = [], picking = false;
 var LS_KEY = 'gwc_last_user';
 var STAFF0 = ['林丈堯','林冠宇','邱家慧','侯婉萱','侯增郡','張耘誌','陳仕彬','彭宣瑞','彭智宏','黃文良','黃庭寬','鄭翔宇','薛旭森','簡志廷','羅茂銓'];
 var DESC0 = {'AXT-8933':'灰／中華','ANY-5717':'銀／中華','AYB-6518':'銀／中華','BLS-2767':'灰／中華','ANA-9728':'白／豐田'};
@@ -139,7 +140,8 @@ function renderForm(r){
    '<div class="stat"><div class="l">下次保養里程</div><div class="v" id="statNext"></div></div></div>'+
    '<div class="badge" id="maint"></div></div></div>'+
    '<a class="mini" href="'+statusLink()+'">📋 各車狀態</a>'+
-   '<div class="card"><div class="q">① 你是誰？</div><button class="lastme" id="lastme" style="display:none"></button><div class="grid" id="staff"></div></div>'+
+   '<div class="card"><div class="whobar" id="whoBar" style="display:none"><div>① 登記人：<b id="whoName"></b></div><button id="whoChange">更換</button></div>'+
+   '<div id="whoPick"><div class="q">① 你是誰？<small>點自己的名字</small></div><div class="grid" id="staff"></div></div></div>'+
    '<div class="card"><div class="q">② 目前里程 <small>看儀表板</small></div><div class="row"><input type="number" id="mileage" inputmode="numeric" placeholder="例如 48230"><span>km</span></div><div class="hint" id="lastkm"></div><div class="badge b-ok" id="trip" style="display:none"></div></div>'+
    '<div class="card"><div class="q">③ 一般備註 <small>選填</small></div><textarea id="note" placeholder="例如：加油、去哪個工地"></textarea></div>'+
    '<div class="card"><div class="q">④ 異常備註 <small>有異常才填</small></div><textarea id="abnormal" placeholder="例如：右前輪沒氣、儀表警示燈亮、車身刮傷"></textarea>'+
@@ -150,6 +152,7 @@ function renderForm(r){
   $('mileage').oninput=function(){var km=Number(this.value),tp=$('trip'),lm=info.lastMileage;if(lm!=null&&km>0){var d=km-lm;tp.style.display='block';tp.className='badge '+(d<0?'b-over':'b-ok');tp.textContent=d<0?('⚠️ 比上次少 '+fmt(-d)+' km，請確認'):('🚗 本次行駛 '+fmt(d)+' km');}else{tp.style.display='none';}};
   $('file').onchange=onFiles;
   $('send').onclick=onSend;
+  $('whoChange').onclick=function(){picking=true;showWho();};
   applyInfo(r);
 }
 
@@ -164,16 +167,21 @@ function applyInfo(r){
   $('lastkm').textContent=r.lastMileage!=null?('上次登記：'+fmt(r.lastMileage)+' km'):(r.pending?'':'這台車還沒有登記紀錄');
   var g=$('staff'),cur=[].map.call(g.children,function(b){return b.dataset.n}).join(',');
   if(cur!==r.staff.join(',')){g.innerHTML='';r.staff.forEach(function(n){var b=document.createElement('button');b.className='who';b.textContent=n;b.dataset.n=n;b.onclick=function(){pick(n)};g.appendChild(b)});}
-  var last=lsGet(),lb=$('lastme');
-  if(last && r.staff.indexOf(last)>=0){lb.style.display='block';lb.dataset.n=last;lb.textContent='⭐ 上次是你：'+last+'（點這裡）';lb.onclick=function(){pick(last)}}
-  if(user) pick(user);
+  if(!user){ var last=lsGet(); if(last && r.staff.indexOf(last)>=0) user=last; }
+  if(user && r.staff.indexOf(user)<0) user='';
+  showWho();
   $('mileage').oninput();
 }
 
 function pick(name){
-  user=name;
-  document.querySelectorAll('.who').forEach(function(b){b.classList.toggle('sel',b.dataset.n===name)});
-  $('lastme').classList.toggle('sel',$('lastme').dataset.n===name);
+  user=name; picking=false; showWho();
+}
+function showWho(){
+  document.querySelectorAll('.who').forEach(function(b){b.classList.toggle('sel',b.dataset.n===user)});
+  var open=picking||!user;
+  $('whoPick').style.display=open?'block':'none';
+  $('whoBar').style.display=open?'none':'flex';
+  $('whoName').textContent=user;
 }
 
 function onFiles(ev){
@@ -199,7 +207,7 @@ function ask(html,yes){$('mtext').innerHTML=html;$('modal').style.display='flex'
 
 function onSend(){
   $('err').textContent='';
-  if(!user){$('err').textContent='請先點選你的名字';window.scrollTo(0,0);return}
+  if(!user){$('err').textContent='請先點選你的名字';picking=true;showWho();window.scrollTo(0,0);return}
   var km=Number($('mileage').value);
   if(!km||km<=0){$('err').textContent='請填寫目前里程';$('mileage').focus();return}
   var last=info.lastMileage, warn=[];
